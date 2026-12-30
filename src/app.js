@@ -316,7 +316,7 @@ class App {
     this.renderer.draw({
       projView: this.projView, globeMvp: mul4(this.projView, rotY4(0.1 * t)), color: this.color, tintMix: this.tintMix,
       alpha, trails: this.trails, trailLen: 0.06, pointPx: this.canvas.height * 0.012 * Math.sqrt(this.zoom), gain: this.gain,
-      video: { has: this.hasVideo && this.camOn, dim: 0.65 }, sel, cutOn: cutActive, cut: cutVal, flow: this.flow, time: t,
+      video: { has: this.hasVideo && this.camOn, dim: this.xray ? 0.15 : 0.65 }, sel, cutOn: cutActive, cut: cutVal, flow: this.flow, time: t,
     });
     if (this.drawMode && (this.pointer || this._mousePt)) {
       const pt = this.pointer || this._mousePt;
@@ -493,6 +493,20 @@ class App {
 
   // ------------------------------------------------------------ cut-away + recording
   toggleCut() { this.cut.on = !this.cut.on; this.$('bCut').classList.toggle('on', this.cut.on); this.toast(this.cut.on ? '✂ Cut-away: move your hand (or the mouse) left / right' : '✂ Cut-away off'); }
+  toggleXray() {
+    this.xray = !this.xray;
+    this.$('bXray').classList.toggle('on', this.xray);
+    if (this.xray) {
+      if (!this.camOn) this.toggleCamera();
+      const idx = CATALOG.findIndex((m) => /skeleton|human body/i.test(m.name));
+      if (idx >= 0) this.selectModel(idx, true);
+      this.theme = 1;
+      this.toast('🦴 X-Ray Mirror ON');
+    } else {
+      this.theme = 0;
+      this.toast('🦴 X-Ray Mirror OFF');
+    }
+  }
   async toggleRecord() {
     if (!Recorder.supported()) { this.toast('Recording is not supported in this browser'); return; }
     if (!this.recorder.on) { this.recorder.start(); this.$('bRec').classList.add('on'); this.toast('⏺ Recording…'); return; }
@@ -544,6 +558,27 @@ class App {
         g.beginPath(); g.arc(c[0], c[1], r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * this.explode); g.stroke();
       }
       g.shadowBlur = 0; g.globalAlpha = 1;
+    }
+    if (this.xray && ctl.landmarks) {
+      const lm = ctl.landmarks;
+      const chains = [[0,1,2,3,4],[0,5,6,7,8],[0,9,10,11,12],[0,13,14,15,16],[0,17,18,19,20],[5,9,13,17]];
+      g.save();
+      g.shadowColor = '#7df9ff'; g.shadowBlur = 16 * dpr;
+      g.strokeStyle = 'rgba(210, 250, 255, 0.85)'; g.lineWidth = 4 * dpr; g.lineCap = 'round';
+      for (const ch of chains) {
+        g.beginPath();
+        ch.forEach((idx, i) => {
+          const p = this.toScreen([1 - lm[idx].x, lm[idx].y]);
+          if (i === 0) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]);
+        });
+        g.stroke();
+      }
+      g.fillStyle = '#ffffff';
+      for (const pt of lm) {
+        const p = this.toScreen([1 - pt.x, pt.y]);
+        g.beginPath(); g.arc(p[0], p[1], 3.5 * dpr, 0, Math.PI * 2); g.fill();
+      }
+      g.restore();
     }
     if (this.airText) {
       g.save();
@@ -865,6 +900,7 @@ class App {
     $('bCam').onclick = () => this.toggleCamera();
     $('bDemo').onclick = () => this.toggleDemo();
     $('bCut').onclick = () => this.toggleCut();
+    $('bXray').onclick = () => this.toggleXray();
     $('bQuiz').onclick = () => { if (this.quiz) this.stopQuiz(); else this.startQuiz(); };
     $('bVoice').onclick = () => this.toggleVoice();
     $('bRec').onclick = () => this.toggleRecord();
