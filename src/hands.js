@@ -28,8 +28,12 @@ export class HandCamera {
     this.video.muted = true; this.video.playsInline = true;
     await this.video.play();
     onStatus('Loading hand tracker…');
-    const { FilesetResolver, HandLandmarker } = await import(VISION);
+    const { FilesetResolver, HandLandmarker, FaceLandmarker } = await import(VISION);
     const fileset = await FilesetResolver.forVisionTasks(WASM);
+    FaceLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', delegate: 'GPU' },
+      runningMode: 'VIDEO', numFaces: 1,
+    }).then((fl) => { this.faceLandmarker = fl; }).catch(() => {});
     const make = (delegate) => HandLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: MODEL, delegate },
       runningMode: 'VIDEO', numHands: 2,
@@ -51,6 +55,9 @@ export class HandCamera {
     this.lastTs = ts;
     const t0 = performance.now();
     const res = this.landmarker.detectForVideo(v, ts);
+    if (this.faceLandmarker) {
+      try { this.face = this.faceLandmarker.detectForVideo(v, ts)?.faceLandmarks?.[0] || null; } catch {}
+    }
     this.detectMs = performance.now() - t0;
     this.frames++; this._n++;
     const now = performance.now();

@@ -559,6 +559,38 @@ class App {
       }
       g.shadowBlur = 0; g.globalAlpha = 1;
     }
+    if (this.xray && this.cam?.face) {
+      const f = this.cam.face;
+      const pt = (i) => this.toScreen([1 - f[i].x, f[i].y]);
+      const loops = [
+        [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109],
+        [33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7],
+        [362, 398, 384, 385, 386, 387, 388, 466, 263, 249, 390, 373, 374, 380, 381, 382],
+        [168, 6, 197, 195, 5, 4, 1, 19, 94, 2, 164, 0, 37, 39, 40, 185],
+        [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185],
+      ];
+      g.save();
+      g.shadowColor = '#7df9ff'; g.shadowBlur = 14 * dpr;
+      g.strokeStyle = 'rgba(215, 250, 255, 0.88)'; g.lineWidth = 2.2 * dpr;
+      for (const lp of loops) {
+        g.beginPath();
+        lp.forEach((idx, i) => { const p = pt(idx); if (i === 0) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); });
+        g.closePath(); g.stroke();
+      }
+      const parts = [
+        [10, 'Frontal bone', -90, -24], [33, 'Eye orbit', -110, -8], [168, 'Nasal bone', 95, -18],
+        [234, 'Zygomatic arch', -120, 12], [0, 'Maxilla (upper jaw)', 105, 10], [152, 'Mandible (jaw)', 95, 28],
+      ];
+      g.font = `600 ${Math.round(11 * dpr)}px system-ui, sans-serif`;
+      g.fillStyle = '#e8fbff'; g.lineWidth = 1.2 * dpr;
+      for (const [idx, label, dx, dy] of parts) {
+        const p = pt(idx), lx = p[0] + dx * dpr, ly = p[1] + dy * dpr;
+        g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(lx, ly); g.stroke();
+        g.textAlign = dx < 0 ? 'right' : 'left';
+        g.fillText(label, lx + (dx < 0 ? -4 : 4) * dpr, ly + 4 * dpr);
+      }
+      g.restore();
+    }
     if (this.xray && ctl.landmarks) {
       const lm = ctl.landmarks;
       const chains = [[0,1,2,3,4],[0,5,6,7,8],[0,9,10,11,12],[0,13,14,15,16],[0,17,18,19,20],[5,9,13,17]];
