@@ -145,3 +145,136 @@ kbd { font-family: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid
   .big-title { right: 16px; top: 70px; }
   .help { width: calc(100vw - 32px); }
 }
+
+/* GestureVerse Neon-Glass UI Override */
+#stats { display: none !important; }
+
+.tools, #tools {
+  background: rgba(8, 12, 22, 0.65) !important;
+  backdrop-filter: blur(14px) !important;
+  border: 1px solid rgba(0, 245, 255, 0.2) !important;
+  border-radius: 999px !important;
+  padding: 6px 10px !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45) !important;
+}
+
+.tools button, #tools button {
+  border-radius: 999px !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  transition: all 0.18s ease !important;
+}
+
+.tools button:hover, #tools button:hover,
+.tools button.on, #tools button.on {
+  background: rgba(0, 245, 255, 0.16) !important;
+  border-color: rgba(0, 245, 255, 0.45) !important;
+  box-shadow: 0 0 12px rgba(0, 245, 255, 0.25) !important;
+}
+
+#partCard {
+  background: rgba(8, 12, 22, 0.72) !important;
+  backdrop-filter: blur(16px) !important;
+  border: 1px solid rgba(0, 245, 255, 0.28) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55), 0 0 20px rgba(0, 245, 255, 0.08) !important;
+}
+
+/* Compact Vertical Right Sidebar */
+.tools, #tools {
+  position: fixed !important;
+  right: 12px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  padding: 8px 6px !important;
+  width: auto !important;
+  max-width: none !important;
+  z-index: 40 !important;
+}
+
+.tools button, #tools button {
+  width: 34px !important;
+  height: 34px !important;
+  padding: 0 !important;
+  font-size: 15px !important;
+  display: grid !important;
+  place-items: center !important;
+}
+
+/* Compact Vertical Right Sidebar (.icons) */
+.icons {
+  position: fixed !important;
+  right: 12px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  padding: 8px 6px !important;
+  width: auto !important;
+  max-width: none !important;
+  background: rgba(8, 12, 22, 0.65) !important;
+  backdrop-filter: blur(14px) !important;
+  border: 1px solid rgba(0, 245, 255, 0.2) !important;
+  border-radius: 999px !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45) !important;
+  z-index: 40 !important;
+}
+
+.icons .icon {
+  width: 34px !important;
+  height: 34px !important;
+  padding: 0 !important;
+  font-size: 15px !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  display: grid !important;
+  place-items: center !important;
+  transition: all 0.18s ease !important;
+}
+
+.icons .icon:hover, .icons .icon.on {
+  background: rgba(0, 245, 255, 0.16) !important;
+  border-color: rgba(0, 245, 255, 0.45) !important;
+  box-shadow: 0 0 12px rgba(0, 245, 255, 0.25) !important;
+}
+
+/* Auto-hide right sidebar until hovered */
+.icons {
+  right: 0 !important;
+  opacity: 0.08 !important;
+  transform: translate(calc(100% - 8px), -50%) !important;
+  transition: transform 0.22s ease, opacity 0.22s ease !important;
+}
+
+.icons:hover {
+  right: 12px !important;
+  opacity: 1 !important;
+  transform: translate(0, -50%) !important;
+}
+
+/* GestureVerse Left Panel Overhaul */
+aside, .panel, #panel {
+  background: rgba(8, 12, 22, 0.72) !important;
+  backdrop-filter: blur(16px) !important;
+  border: 1px solid rgba(0, 245, 255, 0.22) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55) !important;
+}
+
+aside button, .panel button, #panel button {
+  border-radius: 999px !important;
+  background: rgba(0, 245, 255, 0.08) !important;
+  border: 1px solid rgba(0, 245, 255, 0.25) !important;
+  transition: all 0.18s ease !important;
+}
+
+aside button:hover, .panel button:hover, #panel button:hover {
+  background: rgba(0, 245, 255, 0.22) !important;
+  border-color: rgba(0, 245, 255, 0.6) !important;
+  box-shadow: 0 0 14px rgba(0, 245, 255, 0.3) !important;
+}

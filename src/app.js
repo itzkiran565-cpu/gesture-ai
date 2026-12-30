@@ -127,7 +127,8 @@ class App {
     this.spin = 0; this.pitch = 0; this.grab = null; this.handRotate = true; this.handRotating = false;
     this.dragYaw = 0; this.autoRotate = true; this.labelsOn = true; this.trails = CFG.trails;
     this.zoom = 1; this.zoomTarget = 1; this.zoomGrab = null;
-    this.pulse = 1; this.flow = 0; this.expHist = []; this.wasBusy = false;
+    this.pulse = 1; this.flow = 0; this.expHist = []; this.wasBusy = false; this.theme = 0; this.burst = 0;
+    this.drawMode = false; this.strokes = []; this._curStroke = null; this.airText = '';
     this.sel = -1; this.pulled = false; this.pullAmt = 0; this.hover = { li: -1, t0: 0 }; this.anchors = []; this.pointer = null; this.lostT = 0;
     this.quiz = null;
     this.cut = { on: false, x: 0.35, target: 0.35 };
@@ -218,7 +219,7 @@ class App {
     if (twoHands) {
       const a = ctl.landmarks[9], b = ctl.second[9], spread = Math.hypot((a[0] - b[0]) * ctl.aspect, a[1] - b[1]);
       if (!this.zoomGrab) this.zoomGrab = { spread: Math.max(spread, 0.02), zoom: this.zoomTarget };
-      this.zoomTarget = clamp((this.zoomGrab.zoom * spread) / this.zoomGrab.spread, 0.5, 2.6);
+      this.zoomTarget = clamp((this.zoomGrab.zoom * spread) / this.zoomGrab.spread, 0.5, 6.0);
     } else this.zoomGrab = null;
     this.zoom += (this.zoomTarget - this.zoom) * (1 - Math.exp(-dt * 8));
 
@@ -254,6 +255,14 @@ class App {
       pulse = 1 - def.pulse.amp * (g(p) + g(p - 1) + 0.6 * g(p - 0.3)); flow = 1;
     } else if (def.breath) {
       pulse = 1 + def.breath.amp * 0.5 * (1 - Math.cos((2 * Math.PI * t) / def.breath.period)); flow = 0.6;
+    } else if (def.piston) {
+      const f = (t * def.piston.rpm) / 60;
+      pulse = 1 + def.piston.amp * Math.sin(2 * Math.PI * f * 0.15); flow = 0.85;
+    } else if (def.turbine) {
+      pulse = 1 + def.turbine.amp * Math.sin(t * 28); flow = 1.0;
+    } else if (def.tick) {
+      const p = (t * def.tick.hz) % 1;
+      pulse = 1 + def.tick.amp * Math.exp(-((p / 0.08) ** 2)); flow = 0.7;
     }
     this.pulse = 1 + (pulse - 1) * life; this.flow = flow * life;
 
@@ -278,27 +287,74 @@ class App {
       this.cut.x += (this.cut.target - this.cut.x) * (1 - Math.exp(-dt * 10));
     }
 
-    const kick = st.consumeKick() ? 1 : 0;                                // one-frame impulse, read exactly once
+    const kick = (st.consumeKick() ? 1 : 0) || (this.burst > 0.5 ? 1 : 0); this.burst = 0; // one-frame impulse, read exactly once
     const sel = this.sel >= 0 && formed ? this.sel : -100;
     this.renderer.step({ dt, time: t, mode, formT, kick, rot, sphereR: 0.85, explode: this.explode, scale, exCenter, sel, pull: [0, 0, 0.5 * this.pullAmt] });
 
     // 8. colour morph + per-part colours once a machine has formed
+    const THEMES = [null, [0.15, 0.95, 1.0], [1.0, 0.45, 0.1], [0.25, 1.0, 0.65]];
+    const targetCol = THEMES[this.theme] || def.color;
     const k = 1 - Math.exp(-dt * 4);
-    for (let i = 0; i < 3; i++) this.color[i] += (def.color[i] - this.color[i]) * k;
+    for (let i = 0; i < 3; i++) this.color[i] += (targetCol[i] - this.color[i]) * k;
     const tintT = machine && st.state === FORMED ? smooth(0.2, 1.4, formT) : 0;
     this.tintMix += (tintT - this.tintMix) * (1 - Math.exp(-dt * 5));
     const alpha = st.alpha(t);
 
+    const deepZoom = !this.cut.on && formed && this.zoom > 1.5;
+    const cutActive = (this.cut.on && formed) || deepZoom;
+    const cutVal = this.cut.on ? this.cut.x : clamp(1.1 - (this.zoom - 1.5) * 0.45, -0.8, 1.1);
+    if (deepZoom && machine && this.anchors.length && !this.quiz) {
+      let best = -1, bestD = Infinity;
+      const cx = this.overlay.width * 0.5, cy = this.overlay.height * 0.5;
+      for (const a of this.anchors) {
+        const d = Math.hypot(a.sx - cx, a.sy - cy);
+        if (d < bestD) { bestD = d; best = a.li; }
+      }
+      if (best >= 0 && this.sel !== best && !pointing) this.sel = best;
+    }
+
     this.renderer.draw({
       projView: this.projView, globeMvp: mul4(this.projView, rotY4(0.1 * t)), color: this.color, tintMix: this.tintMix,
       alpha, trails: this.trails, trailLen: 0.06, pointPx: this.canvas.height * 0.012 * Math.sqrt(this.zoom), gain: this.gain,
-      video: { has: this.hasVideo && this.camOn, dim: 0.65 }, sel, cutOn: this.cut.on && formed, cut: this.cut.x, flow: this.flow, time: t,
+      video: { has: this.hasVideo && this.camOn, dim: 0.65 }, sel, cutOn: cutActive, cut: cutVal, flow: this.flow, time: t,
     });
+    if (this.drawMode && (this.pointer || this._mousePt)) {
+      const pt = this.pointer || this._mousePt;
+      if (!this._curStroke) { this._curStroke = []; this.strokes.push(this._curStroke); }
+      const nx = pt[0] / this.overlay.width, ny = pt[1] / this.overlay.height;
+      const last = this._curStroke[this._curStroke.length - 1];
+      if (!last || Math.hypot(nx - last.x, ny - last.y) > 0.004) this._curStroke.push({ x: nx, y: ny });
+    } else if (!this._mousePt) {
+      if (this._curStroke && this._curStroke.length > 6) {
+        const ch = this.recognizeChar(this._curStroke);
+        if (ch) this.airText += ch;
+      }
+      this._curStroke = null;
+    }
     this.drawOverlay(t, machine, formT, pointing);
     this.recorder.frame();
     this.frames++; this._fpsN++;
     if (t - this._fpsT >= 1) { this.fps = this._fpsN / (t - this._fpsT); this._fpsN = 0; this._fpsT = t; }
     if (++this.hudTick % 3 === 0 || CFG.manual) this.updateHud(t, formT);
+  }
+
+  // ------------------------------------------------------------ air-writing character recognizer
+  recognizeChar(pts) {
+    let minX = 1, maxX = 0, minY = 1, maxY = 0;
+    for (const p of pts) { if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x; if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y; }
+    const w = maxX - minX, h = maxY - minY, p0 = pts[0], p1 = pts[pts.length - 1];
+    const closed = Math.hypot(p1.x - p0.x, p1.y - p0.y) < Math.max(w, h) * 0.35;
+    if (w < 0.02 && h < 0.02) return '';
+    if (w > h * 2.5) return ' ';
+    if (h > w * 2.5) return 'I';
+    if (closed) return 'O';
+    const dx = p1.x - p0.x, dy = p1.y - p0.y;
+    if (p0.y < p1.y && dx > w * 0.4 && Math.abs(dy) > h * 0.4) return 'L';
+    if (Math.abs(dy) < h * 0.35 && p0.y < (minY + maxY) * 0.5) return 'U';
+    if (Math.abs(dy) < h * 0.35 && p0.y > (minY + maxY) * 0.5) return 'N';
+    if (dx < -w * 0.3 && Math.abs(dy) > h * 0.3) return 'C';
+    if (p0.y < p1.y && Math.abs(dx) < w * 0.4) return 'V';
+    return 'S';
   }
 
   // ------------------------------------------------------------ parts: anchors, picking, pulling
@@ -413,8 +469,8 @@ class App {
       else if (a.type === 'quiz') { this.startQuiz(); done.push('quiz'); }
       else if (a.type === 'stopQuiz') { this.stopQuiz(); done.push('stop quiz'); }
       else if (a.type === 'cut') { this.toggleCut(); done.push('cut'); }
-      else if (a.type === 'zoomIn') { this.zoomTarget = clamp(this.zoomTarget * 1.3, 0.5, 2.6); done.push('zoom in'); }
-      else if (a.type === 'zoomOut') { this.zoomTarget = clamp(this.zoomTarget / 1.3, 0.5, 2.6); done.push('zoom out'); }
+      else if (a.type === 'zoomIn') { this.zoomTarget = clamp(this.zoomTarget * 1.3, 0.5, 6.0); done.push('zoom in'); }
+      else if (a.type === 'zoomOut') { this.zoomTarget = clamp(this.zoomTarget / 1.3, 0.5, 6.0); done.push('zoom out'); }
       else if (a.type === 'rotate') { this.toggle('autoRotate', 'bRotate'); done.push('rotate'); }
       else if (a.type === 'record') { this.toggleRecord(); done.push('record'); }
       else if (a.type === 'describe') {
@@ -488,6 +544,29 @@ class App {
         g.beginPath(); g.arc(c[0], c[1], r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * this.explode); g.stroke();
       }
       g.shadowBlur = 0; g.globalAlpha = 1;
+    }
+    if (this.airText) {
+      g.save();
+      g.font = `700 ${Math.round(28 * dpr)}px system-ui, sans-serif`;
+      g.textAlign = 'center'; g.shadowColor = '#00f5ff'; g.shadowBlur = 14 * dpr;
+      g.fillStyle = '#ffffff';
+      g.fillText(this.airText, this.overlay.width * 0.5, 64 * dpr);
+      g.restore();
+    }
+    if (this.strokes.length) {
+      const W = this.overlay.width, H = this.overlay.height;
+      g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+      for (const s of this.strokes) {
+        if (s.length < 2) continue;
+        g.beginPath();
+        g.moveTo(s[0].x * W, s[0].y * H);
+        for (let i = 1; i < s.length; i++) g.lineTo(s[i].x * W, s[i].y * H);
+        g.shadowColor = '#00f5ff'; g.shadowBlur = 18 * dpr;
+        g.strokeStyle = 'rgba(0, 245, 255, 0.55)'; g.lineWidth = 6 * dpr; g.stroke();
+        g.shadowBlur = 0;
+        g.strokeStyle = '#ffffff'; g.lineWidth = 2 * dpr; g.stroke();
+      }
+      g.restore();
     }
     if (ctl.secondVisible(t)) {                                         // second hand + zoom bridge
       const P2 = this.drawHand(g, ctl.second, '#b69cff', dpr);
@@ -650,7 +729,8 @@ class App {
       qb.classList.toggle('bad', q.feedback.startsWith('❌'));
     }
     const cam = this.cam?.running ? `cam <b>${this.cam.fps.toFixed(0)}</b> fps · hands ${this.cam.delegate} ${this.cam.detectMs.toFixed(0)} ms` : 'camera off';
-    const extra = [Math.abs(this.zoom - 1) > 0.02 ? `zoom <b>${this.zoom.toFixed(2)}×</b>` : '', this.recorder.on ? `<span class="rec">● REC ${this.recorder.seconds().toFixed(0)} s</span>` : '', this.voiceOn ? '🎤 listening' : ''].filter(Boolean).join(' · ');
+    const zoomLabel = this.zoom > 2.8 ? `🔍 core <b>${this.zoom.toFixed(2)}×</b>` : this.zoom > 1.5 ? `🔍 inside <b>${this.zoom.toFixed(2)}×</b>` : Math.abs(this.zoom - 1) > 0.02 ? `zoom <b>${this.zoom.toFixed(2)}×</b>` : '';
+    const extra = [this.drawMode ? '✏️ <b>AIR-DRAW ON</b>' : '', zoomLabel, this.recorder.on ? `<span class="rec">● REC ${this.recorder.seconds().toFixed(0)} s</span>` : '', this.voiceOn ? '🎤 listening' : ''].filter(Boolean).join(' · ');
     $('stats').innerHTML = `<b>${this.fps.toFixed(0)}</b> fps · <b>${(CFG.n / 1000).toFixed(0)}k</b> particles<br>${cam}${extra ? '<br>' + extra : ''}`;
     for (const e of st.events.splice(0)) {
       const name = CATALOG[st.index].name;
@@ -672,7 +752,63 @@ class App {
     this.autoFormAt = autoForm ? this.t + 1.0 : null;
   }
 
+  loadObjText(text, name) {
+    const verts = [], tris = [];
+    for (const raw of text.split('\n')) {
+      const s = raw.trim();
+      if (s.startsWith('v ')) {
+        const p = s.split(/\s+/);
+        if (p.length >= 4) verts.push([+p[1], +p[2], +p[3]]);
+      } else if (s.startsWith('f ')) {
+        const p = s.split(/\s+/).slice(1).map((tok) => {
+          const idx = parseInt(tok.split('/')[0], 10);
+          return idx < 0 ? verts.length + idx : idx - 1;
+        });
+        for (let i = 1; i + 1 < p.length; i++) tris.push([p[0], p[i], p[i + 1]]);
+      }
+    }
+    if (!verts.length) return this.toast('❌ No vertices found in .obj');
+    let cx = 0, cy = 0, cz = 0;
+    for (const v of verts) { cx += v[0]; cy += v[1]; cz += v[2]; }
+    cx /= verts.length; cy /= verts.length; cz /= verts.length;
+    let maxR = 1e-6;
+    for (const v of verts) {
+      const r = Math.hypot(v[0] - cx, v[1] - cy, v[2] - cz);
+      if (r > maxR) maxR = r;
+    }
+    const n = CFG.n, targets = new Float32Array(n * 4), offsets = new Float32Array(n * 4), tints = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      let x, y, z;
+      if (tris.length) {
+        const t = tris[Math.floor(Math.random() * tris.length)];
+        const a = verts[t[0]] || verts[0], b = verts[t[1]] || a, c = verts[t[2]] || a;
+        const r1 = Math.sqrt(Math.random()), r2 = Math.random();
+        const u = 1 - r1, v = r1 * (1 - r2), w = r1 * r2;
+        x = u * a[0] + v * b[0] + w * c[0];
+        y = u * a[1] + v * b[1] + w * c[1];
+        z = u * a[2] + v * b[2] + w * c[2];
+      } else {
+        const v = verts[i % verts.length];
+        x = v[0]; y = v[1]; z = v[2];
+      }
+      const nx = (x - cx) / maxR * 0.85, ny = (y - cy) / maxR * 0.85, nz = (z - cz) / maxR * 0.85;
+      targets[i * 4] = nx; targets[i * 4 + 1] = ny; targets[i * 4 + 2] = nz; targets[i * 4 + 3] = 1;
+      const d = Math.hypot(nx, ny, nz) || 1;
+      offsets[i * 4] = (nx / d) * 0.65; offsets[i * 4 + 1] = (ny / d) * 0.65; offsets[i * 4 + 2] = (nz / d) * 0.65; offsets[i * 4 + 3] = 0;
+      tints[i * 4] = this.color[0]; tints[i * 4 + 1] = this.color[1]; tints[i * 4 + 2] = this.color[2]; tints[i * 4 + 3] = 1;
+    }
+    const m = { targets, offsets, tints, labels: [], exCenter: [0, 0, 0], fitScale: 1 };
+    this.renderer.setModel(m); this.model = m;
+    this.toast(`📦 Loaded ${name} (${verts.length.toLocaleString()} verts, ${tris.length.toLocaleString()} tris)`);
+  }
+
   bindInput() {
+    addEventListener('dragover', (e) => e.preventDefault());
+    addEventListener('drop', async (e) => {
+      e.preventDefault();
+      const file = [...(e.dataTransfer?.files || [])].find((f) => f.name.toLowerCase().endsWith('.obj'));
+      if (file) this.loadObjText(await file.text(), file.name);
+    });
     const $ = this.$, ctl = this.ctl;
     const now = () => this.t;
     const sensitivity = $('gestureSensitivity');
@@ -691,9 +827,14 @@ class App {
       else if (k === 'e') this.manualExplode = this.manualExplode > 0.5 ? 0 : 1;
       else if (k === 'arrowup' || k === ']') { e.preventDefault(); this.manualExplode = clamp(this.manualExplode + 0.1, 0, 1); }
       else if (k === 'arrowdown' || k === '[') { e.preventDefault(); this.manualExplode = clamp(this.manualExplode - 0.1, 0, 1); }
-      else if (k === '+' || k === '=') this.zoomTarget = clamp(this.zoomTarget * 1.15, 0.5, 2.6);
-      else if (k === '-' || k === '_') this.zoomTarget = clamp(this.zoomTarget / 1.15, 0.5, 2.6);
+      else if (k === '+' || k === '=') this.zoomTarget = clamp(this.zoomTarget * 1.15, 0.5, 6.0);
+      else if (k === '-' || k === '_') this.zoomTarget = clamp(this.zoomTarget / 1.15, 0.5, 6.0);
       else if (k === '0') this.zoomTarget = 1;
+      else if (k === 't' || k === 'T') this.theme = (this.theme + 1) % 4;
+      else if (k === 'b' || k === 'B') this.burst = 1;
+      else if (k === 'a' || k === 'A') { this.drawMode = !this.drawMode; this.toast(this.drawMode ? '✏️ Air-Draw ON (point or drag)' : 'Air-Draw OFF'); }
+      else if (k === 'Backspace' || k === 'Delete') { this.strokes = []; this._curStroke = null; this.airText = ''; }
+      else if (k === 'u' || k === 'U') fetch('models/WaltHead.obj').then((r) => r.text()).then((txt) => this.loadObjText(txt, 'WaltHead.obj'));
       else if (k === 'x') this.toggleCut();
       else if (k === ',') this.cut.target = clamp(this.cut.target - 0.1, -1.25, 1.25);
       else if (k === '.') this.cut.target = clamp(this.cut.target + 0.1, -1.25, 1.25);
@@ -737,7 +878,7 @@ class App {
     slider.addEventListener('change', () => { this.sliderActive = false; });
     this.canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
-      if (e.ctrlKey || !isMachine(ctl.state.index)) this.zoomTarget = clamp(this.zoomTarget * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 0.5, 2.6);
+      if (e.ctrlKey || !isMachine(ctl.state.index)) this.zoomTarget = clamp(this.zoomTarget * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 0.5, 6.0);
       else this.manualExplode = clamp(this.manualExplode - Math.sign(e.deltaY) * 0.08, 0, 1);
     }, { passive: false });
     let drag = null;

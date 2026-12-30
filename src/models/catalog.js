@@ -1,20 +1,19 @@
 // Everything that can be summoned, in display order, plus the builder that turns a model into GPU buffers:
 //   target (xyz, normalized into the unit globe), offset (xyz explode vector + w stage), tint (rgb per particle).
-import { WONDERS } from './wonders.js';
 import { ENGINES } from './engines.js';
 import { VEHICLES } from './vehicles.js';
 import { ANATOMY } from './anatomy.js';
 import { ANATOMY2 } from './anatomy2.js';
 import { BODY } from './body.js';
 import { BIOLOGY } from './biology.js';
+import { BIOLOGY_EXTRA, ANATOMY_EXTRA } from './bio_extra.js';
 import { VEHICLES2, MACHINES } from './machines.js';
 import { makeRng } from '../lib/rng.js';
 import { build, flatten, allocate, shuffleIndex, normalize } from '../lib/sampling.js';
 
 export const CATALOG = [
-  ...WONDERS.map((w) => ({ ...w, kind: 'wonder', category: 'Wonders', tilt: 0 })),
-  ...[...ANATOMY, ...ANATOMY2, ...BODY].map((a) => ({ ...a, kind: 'machine', category: 'Anatomy' })),
-  ...BIOLOGY.map((b) => ({ ...b, kind: 'machine', category: 'Biology' })),
+  ...[...ANATOMY, ...ANATOMY2, ...BODY, ...ANATOMY_EXTRA].map((a) => ({ ...a, kind: 'machine', category: 'Anatomy' })),
+  ...[...BIOLOGY, ...BIOLOGY_EXTRA].map((b) => ({ ...b, kind: 'machine', category: 'Biology' })),
   ...ENGINES.map((e) => ({ ...e, kind: 'machine', category: 'Engines' })),
   ...[...VEHICLES, ...VEHICLES2].map((v) => ({ ...v, kind: 'machine', category: 'Vehicles' })),
   ...MACHINES.map((m) => ({ ...m, kind: 'machine', category: 'Machines' })),

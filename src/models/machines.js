@@ -250,6 +250,6 @@ export const VEHICLES2 = [
   { name: 'Saturn V Rocket', groups: saturnV, color: [0.95, 0.95, 1.0], tilt: 0, viewYaw: 0.4, fact: '110 m · 3 stages · took Apollo to the Moon' },
 ];
 export const MACHINES = [
-  { name: 'Mechanical Watch', groups: wristwatch, color: [1.0, 0.8, 0.4], tilt: 28, viewYaw: 0.9, fact: '40 mm · 28,800 beats per hour · ~40 h power reserve' },
+  { name: 'Mechanical Watch', groups: wristwatch, color: [1.0, 0.8, 0.4], tilt: 28, viewYaw: 0.9, tick: { hz: 4, amp: 0.025 }, fact: '40 mm · 28,800 beats per hour · ~40 h power reserve' },
   { name: 'EV Battery Pack', groups: batteryPack, color: [0.4, 0.8, 1.0], tilt: 30, viewYaw: 0.5, fact: '8 modules · 280 cells · ~400 V' },
 ];
