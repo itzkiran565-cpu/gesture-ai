@@ -492,6 +492,31 @@ class App {
   }
 
   // ------------------------------------------------------------ cut-away + recording
+  async scanProduct() {
+    if (!this.camOn || !this.cam?.video) return this.toast('📷 Turn on the camera first to scan a product');
+    this.toast('🔍 Scanning product…');
+    const v = this.cam.video, c = document.createElement('canvas');
+    c.width = 640; c.height = Math.round((v.videoHeight / (v.videoWidth || 1)) * 640) || 480;
+    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    try {
+      const r = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: c.toDataURL('image/jpeg', 0.8) }),
+      });
+      const d = await r.json();
+      if (!r.ok) return this.toast(`❌ ${d.error || 'Scan failed'}`);
+      const partsText = (d.parts || []).map((p) => `• ${p.name}: ${p.info}`).join('  ');
+      this.$('partName').textContent = `🔍 ${d.name}`;
+      this.$('partInfo').textContent = `Made of: ${d.materials}${partsText ? ' — ' + partsText : ''}`;
+      this.$('partMeta').textContent = 'AI Product Scan';
+      this.$('partCard').hidden = false;
+      this.toast(`✅ ${d.name}`);
+    } catch (e) {
+      this.toast('❌ Scan failed (requires Vercel /api/analyze)');
+    }
+  }
+
   toggleCut() { this.cut.on = !this.cut.on; this.$('bCut').classList.toggle('on', this.cut.on); this.toast(this.cut.on ? '✂ Cut-away: move your hand (or the mouse) left / right' : '✂ Cut-away off'); }
   toggleXray() {
     this.xray = !this.xray;
@@ -906,6 +931,7 @@ class App {
       else if (k === '0') this.zoomTarget = 1;
       else if (k === 't' || k === 'T') this.theme = (this.theme + 1) % 4;
       else if (k === 'b' || k === 'B') this.burst = 1;
+      else if (k === 's' || k === 'S') this.scanProduct();
       else if (k === 'a' || k === 'A') { this.drawMode = !this.drawMode; this.toast(this.drawMode ? '✏️ Air-Draw ON (point or drag)' : 'Air-Draw OFF'); }
       else if (k === 'Backspace' || k === 'Delete') { this.strokes = []; this._curStroke = null; this.airText = ''; }
       else if (k === 'u' || k === 'U') fetch('models/WaltHead.obj').then((r) => r.text()).then((txt) => this.loadObjText(txt, 'WaltHead.obj'));
@@ -940,6 +966,7 @@ class App {
     $('bDemo').onclick = () => this.toggleDemo();
     $('bCut').onclick = () => this.toggleCut();
     $('bXray').onclick = () => this.toggleXray();
+    $('bScan').onclick = () => this.scanProduct();
     $('bQuiz').onclick = () => { if (this.quiz) this.stopQuiz(); else this.startQuiz(); };
     $('bVoice').onclick = () => this.toggleVoice();
     $('bRec').onclick = () => this.toggleRecord();
